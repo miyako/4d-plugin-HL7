@@ -39,7 +39,9 @@ class WiringTests(unittest.TestCase):
             self.assertNotRegex(events, r"(?m)^  (push|pull_request|workflow_call|schedule):")
             for checkout in workflow.split("uses: actions/checkout@v4")[1:]:
                 self.assertIn("ref: ${{ github.sha }}", checkout.split("\n      - ", 1)[0])
-            self.assertNotIn("refs/heads/main", workflow)
+            # Signed releases are bound to main: the dispatch guard and the signing
+            # evidence check name it; nothing else may.
+            self.assertEqual(workflow.count("refs/heads/main"), 2 if workflow is BUILD else 0)
             self.assertNotIn("github.ref == ", workflow)
         self.assertEqual(BUILD.count("uses: actions/checkout@v4"), 3)
         self.assertEqual(BUILD.split("\non:\n")[1].split("\npermissions:")[0].strip(),
@@ -68,7 +70,6 @@ class WiringTests(unittest.TestCase):
             'msbuild "%PRODUCT_NAME%.sln" /p:Configuration=Release /p:Platform=x64 '
             "/p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m",
             "MACOS_DEPLOYMENT_TARGET: '11.0'", "BASE_DIR: test",
-            "name: windows-binaries",
             "ARCHS=\"arm64 x86_64\"", "ONLY_ACTIVE_ARCH=NO",
             "-configuration Default", "CODE_SIGNING_ALLOWED=NO",
             'CONFIGURATION_BUILD_DIR="$PWD/$PLUGINS_DIR"',
@@ -80,6 +81,8 @@ class WiringTests(unittest.TestCase):
         ):
             self.assertIn(fragment, original)
             self.assertIn(fragment, BUILD)
+        self.assertIn("name: windows-binaries", original)
+        self.assertIn("name: download signed windows binary", BUILD)
         self.assertLess(BUILD.index("preflight --sha"), BUILD.index("name: setup MSBuild"))
         self.assertLess(BUILD.index('xcrun stapler validate "$DMG_PATH"'),
                         BUILD.index("publish --sha"))
